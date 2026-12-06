@@ -1,7 +1,21 @@
+using BasicCipherTool.Service;
+using BasicCipherTool.Service.Interfaces;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorPages();
+
+var turkishAlphabet = new AlphabetSettings
+{
+    Lowercase = "abcçdefgğhıijklmnoöprsştuüvyz",
+    Uppercase = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"
+};
+
+builder.Services.AddSingleton(turkishAlphabet);
+builder.Services.AddScoped<ICaesarService, CaesarService>();
+builder.Services.AddScoped<IAffineService, AffineService>();
+builder.Services.AddScoped<IVigenereService, VigenereService>();
 
 var app = builder.Build();
 
