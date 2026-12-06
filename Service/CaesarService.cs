@@ -26,23 +26,11 @@ public class CaesarService : ICaesarService
         "güzel", "zaman", "insan", "kendi", "bütün", "çünkü", "sadece",
         "lar", "ler", "yor", "dır", "dir", "mak", "mek", "ını", "ini"
     };
-    private static readonly HashSet<string> CommonTurkishWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "ve", "bir", "bu", "da", "de", "ile", "için", "ne", "o", "mi", "mı", "mu", "mü",
-        "ama", "fakat", "ancak", "gibi", "kadar", "daha", "çok", "az", "en", "her",
-        "ben", "sen", "biz", "siz", "onlar", "şu", "olan", "olarak", "var", "yok",
-        "değil", "evet", "hayır", "nasıl", "neden", "niçin", "nerede", "ne zaman",
-        "zaman", "gün", "yıl", "iş", "şey", "yer", "kişi", "insan", "kendi", "tüm",
-        "bütün", "sonra", "önce", "şimdi", "burada", "orada", "son", "ilk", "yeni",
-        "eski", "büyük", "küçük", "iyi", "kötü", "güzel", "doğru", "yanlış", "hem",
-        "ya", "veya", "veyahut", "eğer", "ise", "çünkü", "sadece", "yalnız", "artık"
-    };
 
     private readonly AlphabetSettings _alphabet;
 
     public CaesarService(AlphabetSettings alphabet) => _alphabet = alphabet;
 
-    
     public string Encryption(string plainText, int key)
     {
         if (string.IsNullOrEmpty(plainText))
@@ -152,5 +140,4 @@ public class CaesarService : ICaesarService
 
         return bonus;
     }
-
 }

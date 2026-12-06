@@ -6,7 +6,12 @@ using BasicCipherTool.Service.Interfaces;
 
 public sealed class VigenereService : IVigenereService
 {
+    private const int MaxKeyLength = 16;
+    private const int MinLettersPerColumn = 4;
+    private const double IcTolerance = 0.90; 
+
     private readonly AlphabetSettings _alphabet;
+    private readonly double[] _expected;
 
     private static readonly Dictionary<char, double> TurkishLetterFrequencies = new()
     {
@@ -18,20 +23,21 @@ public sealed class VigenereService : IVigenereService
         ['c'] = 0.96, ['ö'] = 0.87, ['f'] = 0.46, ['j'] = 0.03
     };
 
-    private static readonly HashSet<string> CommonTurkishWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "ve", "bir", "bu", "da", "de", "ile", "için", "ne", "o", "mi", "mı", "mu", "mü",
-        "ama", "fakat", "ancak", "gibi", "kadar", "daha", "çok", "az", "en", "her",
-        "ben", "sen", "biz", "siz", "onlar", "şu", "olan", "olarak", "var", "yok",
-        "değil", "evet", "hayır", "nasıl", "neden", "niçin", "nerede", "zaman",
-        "gün", "yıl", "iş", "şey", "yer", "kişi", "insan", "kendi", "tüm", "bütün",
-        "sonra", "önce", "şimdi", "burada", "orada", "son", "ilk", "yeni", "eski",
-        "büyük", "küçük", "iyi", "kötü", "güzel", "doğru", "yanlış", "hem", "ya",
-        "veya", "eğer", "ise", "çünkü", "sadece", "yalnız", "artık"
-    };
-
     public VigenereService(AlphabetSettings alphabet)
-        => _alphabet = alphabet ?? throw new ArgumentNullException(nameof(alphabet));
+    {
+        _alphabet = alphabet ?? throw new ArgumentNullException(nameof(alphabet));
+
+        _expected = new double[_alphabet.Length];
+        double sum = 0;
+        for (int i = 0; i < _alphabet.Length; i++)
+        {
+            double f = TurkishLetterFrequencies.TryGetValue(_alphabet.Lowercase[i], out double v) ? v : 0.01;
+            _expected[i] = f;
+            sum += f;
+        }
+        for (int i = 0; i < _expected.Length; i++)
+            _expected[i] /= sum;
+    }
 
     public string Encryption(string plainText, string key)
     {
@@ -48,6 +54,9 @@ public sealed class VigenereService : IVigenereService
 
         foreach (char c in plainText)
         {
+            if (char.IsWhiteSpace(c))
+                continue;
+
             int upperIndex = _alphabet.Uppercase.IndexOf(c);
             if (upperIndex >= 0)
             {
@@ -73,7 +82,6 @@ public sealed class VigenereService : IVigenereService
 
         return result.ToString();
     }
-
     public string Decryption(string cipherText, string key)
     {
         if (string.IsNullOrEmpty(cipherText))
@@ -114,61 +122,115 @@ public sealed class VigenereService : IVigenereService
 
         return result.ToString();
     }
-
     public string Cracking(string cipherText)
     {
         if (string.IsNullOrWhiteSpace(cipherText))
             return string.Empty;
 
-        List<int> cipherIndices = ExtractAlphabetIndices(cipherText);
-        if (cipherIndices.Count == 0)
+        int[] indices = ExtractAlphabetIndices(cipherText);
+        if (indices.Length == 0)
             return cipherText;
 
-        int mod = _alphabet.Length;
-        int maxKeyLength = Math.Min(12, cipherIndices.Count);
+        // Her sütunda en az MinLettersPerColumn harf kalsın ki istatistik anlamlı olsun
+        int maxKeyLen = Math.Max(1, Math.Min(MaxKeyLength, indices.Length / MinLettersPerColumn));
 
-        string bestPlainText = string.Empty;
-        double bestOverallScore = double.NegativeInfinity;
-
-        for (int keyLen = 1; keyLen <= maxKeyLength; keyLen++)
+        // 1) Her anahtar uzunluğu için sütunların ortalama IC değeri
+        var icByLength = new double[maxKeyLen + 1];
+        double bestIc = 0;
+        for (int len = 1; len <= maxKeyLen; len++)
         {
-            var keyBuilder = new StringBuilder(keyLen);
+            icByLength[len] = AverageColumnIc(indices, len);
+            bestIc = Math.Max(bestIc, icByLength[len]);
+        }
 
-            // Her sütun (i % keyLen) tek bir kaydırma (Sezar) gibi davranır
-            for (int col = 0; col < keyLen; col++)
+        // 2) En yüksek IC'ye yakın olan en KISA uzunluğu seç (katları da yüksek çıkar)
+        int keyLen = 1;
+        for (int len = 1; len <= maxKeyLen; len++)
+        {
+            if (icByLength[len] >= bestIc * IcTolerance)
             {
-                int bestShift = 0;
-                double bestColScore = double.NegativeInfinity;
-
-                for (int shift = 0; shift < mod; shift++)
-                {
-                    double colScore = ScoreColumnShift(cipherIndices, col, keyLen, shift, mod);
-                    if (colScore > bestColScore)
-                    {
-                        bestColScore = colScore;
-                        bestShift = shift;
-                    }
-                }
-
-                keyBuilder.Append(_alphabet.Lowercase[bestShift]);
-            }
-
-            string candidateKey = keyBuilder.ToString();
-            string candidatePlainText = Decryption(cipherText, candidateKey);
-
-            // Anahtar uzunluğu arttıkça kısa metinlerde aşırı uyum (overfitting) olmaması için hafif ceza
-            double wordScore = ScoreTurkishWords(candidatePlainText) * 10.0;
-            double freqScore = ScoreTextFrequency(candidatePlainText);
-            double totalScore = wordScore + freqScore - (keyLen * 0.5);
-
-            if (totalScore > bestOverallScore)
-            {
-                bestOverallScore = totalScore;
-                bestPlainText = candidatePlainText;
+                keyLen = len;
+                break;
             }
         }
 
-        return bestPlainText;
+        // 3) Her sütun için kaydırmayı ki-kare ile bul ve çöz
+        string key = RecoverKey(indices, keyLen);
+        return Decryption(cipherText, key);
+    }
+
+    private double AverageColumnIc(int[] indices, int keyLen)
+    {
+        var counts = new int[_alphabet.Length];
+        double total = 0;
+        int used = 0;
+
+        for (int col = 0; col < keyLen; col++)
+        {
+            Array.Clear(counts, 0, counts.Length);
+            int n = 0;
+            for (int i = col; i < indices.Length; i += keyLen)
+            {
+                counts[indices[i]]++;
+                n++;
+            }
+
+            if (n < 2)
+                continue;
+
+            long sum = 0;
+            foreach (int c in counts)
+                sum += (long)c * (c - 1);
+
+            total += (double)sum / ((long)n * (n - 1));
+            used++;
+        }
+
+        return used == 0 ? 0 : total / used;
+    }
+
+    private string RecoverKey(int[] indices, int keyLen)
+    {
+        int mod = _alphabet.Length;
+        var key = new StringBuilder(keyLen);
+        var counts = new int[mod];
+
+        for (int col = 0; col < keyLen; col++)
+        {
+            Array.Clear(counts, 0, counts.Length);
+            int n = 0;
+            for (int i = col; i < indices.Length; i += keyLen)
+            {
+                counts[indices[i]]++;
+                n++;
+            }
+
+            int bestShift = 0;
+            double bestChi = double.MaxValue;
+
+            for (int shift = 0; shift < mod; shift++)
+            {
+                double chi = 0;
+                for (int p = 0; p < mod; p++)
+                {
+                    // Düz metin harfi p ise, şifreli metinde (p + shift) % mod görülür
+                    int observed = counts[(p + shift) % mod];
+                    double expected = n * _expected[p];
+                    double diff = observed - expected;
+                    chi += diff * diff / expected;
+                }
+
+                if (chi < bestChi)
+                {
+                    bestChi = chi;
+                    bestShift = shift;
+                }
+            }
+
+            key.Append(_alphabet.Lowercase[bestShift]);
+        }
+
+        return key.ToString();
     }
 
     private int[] ExtractKeyShifts(string key)
@@ -196,7 +258,7 @@ public sealed class VigenereService : IVigenereService
         return shifts.ToArray();
     }
 
-    private List<int> ExtractAlphabetIndices(string text)
+    private int[] ExtractAlphabetIndices(string text)
     {
         var indices = new List<int>(text.Length);
         foreach (char c in text)
@@ -214,61 +276,7 @@ public sealed class VigenereService : IVigenereService
                 indices.Add(lowerIdx);
             }
         }
-        return indices;
-    }
-
-    private double ScoreColumnShift(List<int> indices, int col, int keyLen, int shift, int mod)
-    {
-        double score = 0;
-        for (int i = col; i < indices.Count; i += keyLen)
-        {
-            int plainIdx = NormalizeMod(indices[i] - shift, mod);
-            char lowerChar = _alphabet.Lowercase[plainIdx];
-            if (TurkishLetterFrequencies.TryGetValue(lowerChar, out double freq))
-            {
-                score += freq;
-            }
-        }
-        return score;
-    }
-
-    private double ScoreTextFrequency(string text)
-    {
-        double score = 0;
-        foreach (char c in text)
-        {
-            int upperIdx = _alphabet.Uppercase.IndexOf(c);
-            char? lower = upperIdx >= 0 ? _alphabet.Lowercase[upperIdx]
-                        : _alphabet.Lowercase.IndexOf(c) >= 0 ? c
-                        : null;
-
-            if (lower.HasValue && TurkishLetterFrequencies.TryGetValue(lower.Value, out double freq))
-            {
-                score += freq;
-            }
-        }
-        return score;
-    }
-
-    private static int ScoreTurkishWords(string text)
-    {
-        char[] separators = text.Where(c => !char.IsLetter(c) && !char.IsWhiteSpace(c))
-                                .Distinct()
-                                .Concat(new[] { ' ', '\t', '\r', '\n' })
-                                .ToArray();
-
-        string[] tokens = text.Split(separators, StringSplitOptions.RemoveEmptyEntries);
-        int score = 0;
-
-        foreach (string token in tokens)
-        {
-            if (CommonTurkishWords.Contains(token))
-            {
-                score += token.Length >= 3 ? token.Length : 1;
-            }
-        }
-
-        return score;
+        return indices.ToArray();
     }
 
     private static int NormalizeMod(int value, int modulus)
