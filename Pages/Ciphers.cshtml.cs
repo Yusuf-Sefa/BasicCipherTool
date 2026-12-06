@@ -67,7 +67,6 @@ public class CiphersModel : PageModel
 
         try
         {
-            Console.WriteLine("im working 2");
             OutputText = (SelectedAlgorithm, SelectedOperation) switch
             {
                 ("Caesar", "Encrypt") => _caesarService.Encryption(InputText, CaesarKey),
