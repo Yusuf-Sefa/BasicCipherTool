@@ -1,0 +1,97 @@
+﻿@page
+@model CiphersModel
+@{
+    ViewData["Title"] = "Şifreleme Yöntemleri";
+}
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="h3 mb-0">Sezar, Affine ve Vigenère</h1>
+        <a asp-page="/Index" class="btn btn-sm btn-outline-secondary">Ana Sayfa</a>
+    </div>
+
+    <form method="post" class="card card-body shadow-sm mb-4">
+        <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <label asp-for="SelectedAlgorithm" class="form-label">Şifreleme Yöntemi</label>
+                <select asp-for="SelectedAlgorithm" id="algorithmSelect" class="form-select" onchange="toggleInputs()">
+                    <option value="Caesar">Sezar (Caesar)</option>
+                    <option value="Affine">Affine</option>
+                    <option value="Vigenere">Vigenère</option>
+                </select>
+            </div>
+
+            <div class="col-md-6">
+                <label asp-for="SelectedOperation" class="form-label">İşlem</label>
+                <select asp-for="SelectedOperation" id="operationSelect" class="form-select" onchange="toggleInputs()">
+                    <option value="Encrypt">Şifrele (Encrypt)</option>
+                    <option value="Decrypt">Çöz (Decrypt)</option>
+                    <option value="Crack">Kır (Crack)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label asp-for="InputText" class="form-label">Metin</label>
+            <textarea asp-for="InputText" class="form-control" rows="4" placeholder="Şifrelenecek, çözülecek veya kırılacak metni gir..."></textarea>
+            <span asp-validation-for="InputText" class="text-danger"></span>
+        </div>
+
+        @* Sezar Anahtarı *@
+        <div id="caesarFields" class="row g-3 mb-3">
+            <div class="col-md-4">
+                <label asp-for="CaesarKey" class="form-label">Kaydırma Anahtarı (Tam Sayı)</label>
+                <input asp-for="CaesarKey" type="number" class="form-control" />
+            </div>
+        </div>
+
+        @* Affine Anahtarları *@
+        <div id="affineFields" class="row g-3 mb-3 d-none">
+            <div class="col-md-4">
+                <label asp-for="AffineA" class="form-label">Anahtar a (Alfabe ile aralarında asal)</label>
+                <input asp-for="AffineA" type="number" class="form-control" />
+            </div>
+            <div class="col-md-4">
+                <label asp-for="AffineB" class="form-label">Anahtar b (Kaydırma)</label>
+                <input asp-for="AffineB" type="number" class="form-control" />
+            </div>
+        </div>
+
+        @* Vigenère Anahtarı *@
+        <div id="vigenereFields" class="row g-3 mb-3 d-none">
+            <div class="col-md-6">
+                <label asp-for="VigenereKey" class="form-label">Anahtar Kelime</label>
+                <input asp-for="VigenereKey" type="text" class="form-control" placeholder="Örn: anahtar" />
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Çalıştır</button>
+    </form>
+
+    @if (!string.IsNullOrEmpty(Model.OutputText))
+    {
+        <div class="card card-body bg-light shadow-sm">
+            <h2 class="h5">Sonuç</h2>
+            <pre class="mb-0" style="white-space: pre-wrap;">@Model.OutputText</pre>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        function toggleInputs() {
+            const alg = document.getElementById("algorithmSelect").value;
+            const op = document.getElementById("operationSelect").value;
+            const needsKey = op !== "Crack";
+
+            document.getElementById("caesarFields").classList.toggle("d-none", !(needsKey && alg === "Caesar"));
+            document.getElementById("affineFields").classList.toggle("d-none", !(needsKey && alg === "Affine"));
+            document.getElementById("vigenereFields").classList.toggle("d-none", !(needsKey && alg === "Vigenere"));
+        }
+
+        document.addEventListener("DOMContentLoaded", toggleInputs);
+    </script>
+}
