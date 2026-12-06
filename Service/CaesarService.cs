@@ -75,7 +75,7 @@ public class CaesarService : ICaesarService
             return string.Empty;
 
         string bestCandidate = cipherText;
-        double bestScore = double.MaxValue; // düşük puan = daha iyi
+        double bestScore = double.MaxValue;
 
         for (int shift = 1; shift < _alphabet.Length; shift++)
         {

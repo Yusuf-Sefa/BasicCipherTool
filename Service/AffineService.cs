@@ -121,7 +121,7 @@ public sealed class AffineService : IAffineService
 
         int m = _alphabet.Length;
         string bestCandidate = cipherText;
-        double bestScore = double.MaxValue; // düşük puan = daha iyi
+        double bestScore = double.MaxValue;
 
         for (int a = 1; a < m; a++)
         {

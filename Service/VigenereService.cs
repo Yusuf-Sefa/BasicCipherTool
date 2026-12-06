@@ -131,10 +131,8 @@ public sealed class VigenereService : IVigenereService
         if (indices.Length == 0)
             return cipherText;
 
-        // Her sütunda en az MinLettersPerColumn harf kalsın ki istatistik anlamlı olsun
         int maxKeyLen = Math.Max(1, Math.Min(MaxKeyLength, indices.Length / MinLettersPerColumn));
 
-        // 1) Her anahtar uzunluğu için sütunların ortalama IC değeri
         var icByLength = new double[maxKeyLen + 1];
         double bestIc = 0;
         for (int len = 1; len <= maxKeyLen; len++)
@@ -143,7 +141,6 @@ public sealed class VigenereService : IVigenereService
             bestIc = Math.Max(bestIc, icByLength[len]);
         }
 
-        // 2) En yüksek IC'ye yakın olan en KISA uzunluğu seç (katları da yüksek çıkar)
         int keyLen = 1;
         for (int len = 1; len <= maxKeyLen; len++)
         {
@@ -154,7 +151,6 @@ public sealed class VigenereService : IVigenereService
             }
         }
 
-        // 3) Her sütun için kaydırmayı ki-kare ile bul ve çöz
         string key = RecoverKey(indices, keyLen);
         return Decryption(cipherText, key);
     }
@@ -213,7 +209,6 @@ public sealed class VigenereService : IVigenereService
                 double chi = 0;
                 for (int p = 0; p < mod; p++)
                 {
-                    // Düz metin harfi p ise, şifreli metinde (p + shift) % mod görülür
                     int observed = counts[(p + shift) % mod];
                     double expected = n * _expected[p];
                     double diff = observed - expected;
